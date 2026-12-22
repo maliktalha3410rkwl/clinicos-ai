@@ -1,4 +1,5 @@
-const API = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api/v1').replace(/\/+$/, '')
+const ORIGIN = (import.meta.env.VITE_API_ORIGIN || '').replace(/\/+$/, '')
+const API = (import.meta.env.VITE_API_URL || (ORIGIN ? `${ORIGIN}/api/v1` : 'http://127.0.0.1:8000/api/v1')).replace(/\/+$/, '')
 
 export type ApiError = {
   error?: { message?: string }

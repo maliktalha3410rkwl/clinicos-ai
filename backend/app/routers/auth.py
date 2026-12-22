@@ -73,7 +73,9 @@ async def refresh(payload: RefreshRequest, db=Depends(get_db)):
     except Exception: raise HTTPException(401, 'Invalid refresh token')
     record = await db.scalar(select(RefreshToken).where(RefreshToken.token_hash == token_digest(payload.refresh_token), RefreshToken.revoked_at.is_(None)))
     user = await db.get(User, user_id)
-    if not record or not user or not user.is_active or record.expires_at < datetime.utcnow(): raise HTTPException(401, 'Refresh token expired or revoked')
+    expires_at = record.expires_at.replace(tzinfo=None) if record and record.expires_at else None
+    if not record or not user or not user.is_active or not expires_at or expires_at < datetime.utcnow():
+        raise HTTPException(401, 'Refresh token expired or revoked')
     record.revoked_at = datetime.utcnow()
     access = create_access_token(str(user.id)); new_refresh, expires = create_refresh_token(str(user.id))
     db.add(RefreshToken(user_id=user.id, token_hash=token_digest(new_refresh), expires_at=expires.replace(tzinfo=None), clinic_id=user.clinic_id))

@@ -4,7 +4,7 @@ Models are declared from explicit metadata to keep the admin console and schema
 introspection aligned. Every mapped table has at least one FK and relationship.
 """
 from __future__ import annotations
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
 from sqlalchemy import (Boolean, CheckConstraint, Column, Date, DateTime, Float,
@@ -16,6 +16,28 @@ from cryptography.fernet import Fernet
 
 class Base(DeclarativeBase):
     pass
+
+
+class UTCDateTime(TypeDecorator):
+    """Store UTC timestamps consistently across SQLite and PostgreSQL asyncpg."""
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        if dialect.name == 'postgresql':
+            if value.tzinfo is None:
+                return value.replace(tzinfo=timezone.utc)
+            return value.astimezone(timezone.utc)
+        return value
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        if dialect.name == 'postgresql' and value.tzinfo is not None:
+            return value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value
 
 
 class EncryptedString(TypeDecorator):
@@ -51,7 +73,7 @@ I = Integer
 F = Float
 B = Boolean
 D = Date
-DT = DateTime(timezone=True)
+DT = UTCDateTime()
 TM = Time
 N = Numeric(12, 2)
 J = JSON
@@ -70,9 +92,9 @@ def _model(key: str, table: str, fields: dict[str, tuple], fks: list[tuple[str, 
                                 [CheckConstraint(c) for c in checks] +
                                 [Index(f'ix_{table}_' + '_'.join(ix), *ix) for ix in indexes]),
         'id': Column(Integer, primary_key=True),
-        'created_at': Column(DateTime(timezone=True), nullable=False, server_default=func.now()),
-        'updated_at': Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()),
-        'deleted_at': Column(DateTime(timezone=True), nullable=True, index=True),
+        'created_at': Column(DT, nullable=False, server_default=func.now()),
+        'updated_at': Column(DT, nullable=False, server_default=func.now(), onupdate=func.now()),
+        'deleted_at': Column(DT, nullable=True, index=True),
     }
     fk_lookup = {field_name: target_key for field_name, target_key in fks}
     for name, spec in fields.items():

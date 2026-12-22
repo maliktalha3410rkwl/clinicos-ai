@@ -60,7 +60,11 @@ async def portal_dashboard(user=Depends(get_current_user), db=Depends(get_db)):
                             'date_of_birth': patient.date_of_birth.isoformat() if patient.date_of_birth else None,
                             'sex': patient.sex, 'blood_type': patient.blood_type},
                 'stats': {'appointments': len(appointments),
-                          'upcoming_appointments': sum(1 for a in appointments if a.starts_at >= datetime.utcnow() and a.status in {'scheduled','confirmed'}),
+                          'upcoming_appointments': sum(
+                              1 for a in appointments
+                              if (a.starts_at.replace(tzinfo=None) if a.starts_at.tzinfo else a.starts_at) >= datetime.utcnow()
+                              and a.status in {'scheduled', 'confirmed'}
+                          ),
                           'active_prescriptions': sum(1 for p in prescriptions if p.status == 'active'),
                           'outstanding_balance': sum(x['balance_due'] for x in pending)},
                 'appointments': [{'id': a.id, 'starts_at': a.starts_at.isoformat(), 'ends_at': a.ends_at.isoformat(),

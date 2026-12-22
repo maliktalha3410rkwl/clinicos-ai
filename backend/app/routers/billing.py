@@ -1,5 +1,5 @@
 from __future__ import annotations
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, time, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Literal
 
@@ -86,14 +86,16 @@ async def revenue_report(from_date: date | None = None, to_date: date | None = N
     end = to_date or date.today()
     if end < start or (end - start).days > 366:
         raise HTTPException(422, 'Date range must be valid and no longer than 366 days')
+    start_dt = datetime.combine(start, time.min)
+    end_dt = datetime.combine(end + timedelta(days=1), time.min)
     daily_stmt = select(func.date(Payment.paid_at).label('day'), func.sum(Payment.amount).label('amount')).where(
         Payment.status == 'posted', Payment.deleted_at.is_(None),
-        func.date(Payment.paid_at) >= start.isoformat(), func.date(Payment.paid_at) <= end.isoformat())
+        Payment.paid_at >= start_dt, Payment.paid_at < end_dt)
     doctor_stmt = select(Doctor.id, User.full_name, func.sum(Payment.amount).label('amount')).join(
         Encounter, Encounter.doctor_id == Doctor.id).join(Invoice, Invoice.encounter_id == Encounter.id).join(
         Payment, Payment.invoice_id == Invoice.id).join(User, User.id == Doctor.user_id).where(
         Payment.status == 'posted', Payment.deleted_at.is_(None),
-        func.date(Payment.paid_at) >= start.isoformat(), func.date(Payment.paid_at) <= end.isoformat())
+        Payment.paid_at >= start_dt, Payment.paid_at < end_dt)
     if not user.is_superuser:
         daily_stmt = daily_stmt.where(Payment.clinic_id == user.clinic_id)
         doctor_stmt = doctor_stmt.where(Payment.clinic_id == user.clinic_id, Doctor.clinic_id == user.clinic_id)
@@ -260,16 +262,19 @@ async def billing_summary_report(
     user=Depends(require_roles('Super Admin', 'Admin', 'Accountant', 'Receptionist')),
     db=Depends(get_db),
 ):
-    today_start = date.today().isoformat()
-    month_start = date.today().replace(day=1).isoformat()
+    today = date.today()
+    today_start = datetime.combine(today, time.min)
+    tomorrow_start = datetime.combine(today + timedelta(days=1), time.min)
+    month_start = datetime.combine(today.replace(day=1), time.min)
     today_stmt = select(func.coalesce(func.sum(Payment.amount), 0)).where(
-        Payment.status == 'posted', Payment.deleted_at.is_(None), func.date(Payment.paid_at) == today_start
+        Payment.status == 'posted', Payment.deleted_at.is_(None),
+        Payment.paid_at >= today_start, Payment.paid_at < tomorrow_start
     )
     month_stmt = select(func.coalesce(func.sum(Payment.amount), 0)).where(
-        Payment.status == 'posted', Payment.deleted_at.is_(None), func.date(Payment.paid_at) >= month_start
+        Payment.status == 'posted', Payment.deleted_at.is_(None), Payment.paid_at >= month_start
     )
     pharm_stmt = select(func.coalesce(func.sum(Sale.total), 0)).where(
-        Sale.deleted_at.is_(None), func.date(Sale.created_at) >= month_start
+        Sale.deleted_at.is_(None), Sale.created_at >= month_start
     )
     inv_stmt = select(Invoice).where(Invoice.deleted_at.is_(None), Invoice.status.in_(['unpaid', 'partial', 'draft']))
     pending_stmt = select(func.count(Payment.id)).where(Payment.deleted_at.is_(None), Payment.status == 'pending')

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Literal
 from uuid import uuid4
@@ -283,9 +283,9 @@ async def sales_report(from_date: date | None = None, to_date: date | None = Non
     if not user.is_superuser:
         stmt = stmt.where(Sale.clinic_id == user.clinic_id)
     if from_date:
-        stmt = stmt.where(func.date(Sale.created_at) >= from_date.isoformat())
+        stmt = stmt.where(Sale.created_at >= datetime.combine(from_date, time.min))
     if to_date:
-        stmt = stmt.where(func.date(Sale.created_at) <= to_date.isoformat())
+        stmt = stmt.where(Sale.created_at < datetime.combine(to_date + timedelta(days=1), time.min))
     result = (await db.execute(stmt.order_by(Sale.created_at.desc()).limit(500))).all()
     return {'items': [
         {'sale_id': sale.id, 'sale_number': sale.sale_number, 'invoice_id': sale.invoice_id,

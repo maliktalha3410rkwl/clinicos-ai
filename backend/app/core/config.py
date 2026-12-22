@@ -1,6 +1,7 @@
 from __future__ import annotations
 import os
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,6 +12,38 @@ try:
     load_dotenv(Path(__file__).resolve().parents[3] / ".env", override=False)
 except ImportError:  # pragma: no cover - production requirements install python-dotenv
     pass
+
+
+def normalize_async_database_url(raw_url: str) -> str:
+    """Convert postgres:// or postgresql:// URLs (such as Render PostgreSQL) into asyncpg format."""
+    url = raw_url.strip()
+    if url.startswith('postgres://'):
+        url = 'postgresql+asyncpg://' + url[len('postgres://'):]
+    elif url.startswith('postgresql://'):
+        url = 'postgresql+asyncpg://' + url[len('postgresql://'):]
+    if url.startswith('postgresql+asyncpg://') and 'sslmode=' in url:
+        url = re.sub(r'([?&])sslmode=([^&]+)', r'\1ssl=\2', url)
+    return url
+
+
+def normalize_sync_database_url(sync_raw: str, async_url: str) -> str:
+    """Derive psycopg v3 sync URL for Alembic and SyncSessionLocal when DATABASE_URL is Postgres."""
+    raw = sync_raw.strip()
+    if raw and not (async_url.startswith('postgresql') and raw.startswith('sqlite')):
+        if raw.startswith('postgres://'):
+            return 'postgresql+psycopg://' + raw[len('postgres://'):]
+        if raw.startswith('postgresql://'):
+            return 'postgresql+psycopg://' + raw[len('postgresql://'):]
+        return raw
+    if async_url.startswith('postgresql+asyncpg://'):
+        url = 'postgresql+psycopg://' + async_url[len('postgresql+asyncpg://'):]
+        return re.sub(r'([?&])ssl=([^&]+)', r'\1sslmode=\2', url)
+    if async_url.startswith('postgres://'):
+        return 'postgresql+psycopg://' + async_url[len('postgres://'):]
+    if async_url.startswith('postgresql://'):
+        return 'postgresql+psycopg://' + async_url[len('postgresql://'):]
+    return raw or 'sqlite:///./clinicos.db'
+
 
 def _parse_origins(raw: str) -> tuple[str, ...]:
     value = raw.strip()
@@ -35,9 +68,14 @@ class Settings:
     algorithm: str = 'HS256'
     access_token_minutes: int = int(os.getenv('ACCESS_TOKEN_MINUTES', '20'))
     refresh_token_days: int = int(os.getenv('REFRESH_TOKEN_DAYS', '14'))
-    async_database_url: str = os.getenv('DATABASE_URL', 'sqlite+aiosqlite:///./clinicos.db')
-    sync_database_url: str = os.getenv('SYNC_DATABASE_URL', 'sqlite:///./clinicos.db')
+    async_database_url: str = normalize_async_database_url(os.getenv('DATABASE_URL', 'sqlite+aiosqlite:///./clinicos.db'))
+    sync_database_url: str = normalize_sync_database_url(
+        os.getenv('SYNC_DATABASE_URL', ''),
+        normalize_async_database_url(os.getenv('DATABASE_URL', 'sqlite+aiosqlite:///./clinicos.db')),
+    )
     allowed_origins: tuple[str, ...] = _parse_origins(os.getenv('ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173'))
+    allowed_origin_regex: str = os.getenv('ALLOWED_ORIGIN_REGEX', '').strip()
+    seed_demo_on_start: bool = os.getenv('SEED_DEMO_ON_START', 'false').lower() == 'true'
     lockout_attempts: int = int(os.getenv('LOCKOUT_ATTEMPTS', '5'))
     lockout_minutes: int = int(os.getenv('LOCKOUT_MINUTES', '15'))
     ml_threshold_medium: float = float(os.getenv('ML_THRESHOLD_MEDIUM', '0.35'))

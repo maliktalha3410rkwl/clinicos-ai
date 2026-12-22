@@ -122,6 +122,12 @@ async def lifespan(app: FastAPI):
     if settings.create_tables_on_start:
         await create_schema()
     seed_minimal()
+    if settings.seed_demo_on_start:
+        try:
+            from scripts.seed import seed_demo_data
+            seed_demo_data(reset_demo=False)
+        except Exception as exc:
+            app.state.seed_demo_error = str(exc)
     try:
         from app.ml.predictor import load_models
         load_models()
@@ -133,8 +139,14 @@ async def lifespan(app: FastAPI):
 app=FastAPI(title=settings.app_name,version=settings.app_version,
     description='Multi-tenant clinic operations SaaS with role-based access, audited clinical workflows and ML decision support. Predictions are not diagnoses.',
     openapi_tags=TAG_DESCRIPTIONS,lifespan=lifespan,docs_url='/docs',redoc_url='/redoc')
-app.add_middleware(CORSMiddleware,allow_origins=list(settings.allowed_origins),allow_credentials=True,
-                   allow_methods=['GET','POST','PUT','PATCH','DELETE','OPTIONS'],allow_headers=['Authorization','Content-Type','Accept','X-Request-ID'])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=list(settings.allowed_origins),
+    allow_origin_regex=settings.allowed_origin_regex or None,
+    allow_credentials=True,
+    allow_methods=['GET','POST','PUT','PATCH','DELETE','OPTIONS'],
+    allow_headers=['Authorization','Content-Type','Accept','X-Request-ID'],
+)
 
 @app.exception_handler(HTTPException)
 async def http_error_handler(request: Request, exc: HTTPException):
