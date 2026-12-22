@@ -1,0 +1,140 @@
+{
+  "info": {
+    "_postman_id": "6324e9d7-9ca9-4b78-a21e-6c7e3dd02d25",
+    "name": "ClinicOS AI API v1",
+    "description": "ClinicOS AI development collection. Uses synthetic demo records only. Configure baseUrl, adminEmail, adminPassword and request IDs in the collection variables.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8000" },
+    { "key": "adminEmail", "value": "admin@clinicos.example.com" },
+    { "key": "adminPassword", "value": "ClinicOS!ChangeMe2026" },
+    { "key": "token", "value": "" },
+    { "key": "refreshToken", "value": "" },
+    { "key": "patientId", "value": "1" },
+    { "key": "doctorId", "value": "1" },
+    { "key": "appointmentTypeId", "value": "1" },
+    { "key": "appointmentId", "value": "1" },
+    { "key": "admissionId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "System",
+      "item": [
+        { "name": "Health", "request": { "method": "GET", "url": "{{baseUrl}}/health" } },
+        { "name": "OpenAPI JSON", "request": { "method": "GET", "url": "{{baseUrl}}/openapi.json" } }
+      ]
+    },
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Login (OAuth2 password form)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('login returns access and refresh tokens', function () { pm.response.to.have.status(200); });",
+            "const data = pm.response.json();",
+            "if (data.access_token) pm.collectionVariables.set('token', data.access_token);",
+            "if (data.refresh_token) pm.collectionVariables.set('refreshToken', data.refresh_token);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": { "mode": "urlencoded", "urlencoded": [
+              { "key": "username", "value": "{{adminEmail}}" },
+              { "key": "password", "value": "{{adminPassword}}" }
+            ] },
+            "url": "{{baseUrl}}/api/v1/auth/token"
+          }
+        },
+        {
+          "name": "Current user",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/v1/auth/me" }
+        },
+        {
+          "name": "Rotate refresh token",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('refresh rotates tokens', function () { pm.response.to.have.status(200); });",
+            "const data = pm.response.json();",
+            "if (data.access_token) pm.collectionVariables.set('token', data.access_token);",
+            "if (data.refresh_token) pm.collectionVariables.set('refreshToken', data.refresh_token);"
+          ] } }],
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"refresh_token\":\"{{refreshToken}}\"}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/v1/auth/refresh" }
+        }
+      ]
+    },
+    {
+      "name": "Patients",
+      "item": [
+        {
+          "name": "List patients",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/v1/patients?skip=0&limit=25" }
+        },
+        {
+          "name": "Create synthetic patient",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('patient created', function () { pm.response.to.have.status(201); });",
+            "const data = pm.response.json();",
+            "if (data.id) pm.collectionVariables.set('patientId', data.id);"
+          ] } }],
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"mrn\": \"POSTMAN-DEMO-001\",\n  \"first_name\": \"Demo\",\n  \"last_name\": \"Patient\",\n  \"date_of_birth\": \"1990-05-12\",\n  \"sex\": \"unspecified\",\n  \"phone\": \"+923001112233\",\n  \"email\": \"demo.patient@example.com\",\n  \"blood_type\": \"O+\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/v1/patients" }
+        },
+        {
+          "name": "Get patient",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/v1/patients/{{patientId}}" }
+        }
+      ]
+    },
+    {
+      "name": "Appointments",
+      "item": [
+        {
+          "name": "List appointments",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/v1/appointments?skip=0&limit=50" }
+        },
+        {
+          "name": "Book appointment (replace with a future clinic slot)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('appointment created or validation explains slot conflict', function () { pm.expect([201, 409, 422]).to.include(pm.response.code); });",
+            "if (pm.response.code === 201) pm.collectionVariables.set('appointmentId', pm.response.json().id);"
+          ] } }],
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"patient_id\": {{patientId}},\n  \"doctor_id\": {{doctorId}},\n  \"appointment_type_id\": {{appointmentTypeId}},\n  \"starts_at\": \"2027-01-04T09:00:00\",\n  \"ends_at\": \"2027-01-04T09:30:00\",\n  \"reason\": \"Synthetic Postman demo visit\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/v1/appointments" }
+        },
+        {
+          "name": "Predict no-show risk",
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/v1/ml/predictions/no-show/{{appointmentId}}" }
+        },
+        {
+          "name": "Overbooking suggestions",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/v1/appointments/overbooking-suggestions" }
+        }
+      ]
+    },
+    {
+      "name": "Machine Learning",
+      "item": [
+        {
+          "name": "Validated no-show prediction",
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"patient_id\": {{patientId}},\n  \"prediction_type\": \"no_show\",\n  \"features\": {\n    \"lead_time_days\": 14,\n    \"prior_no_show_rate\": 0.2,\n    \"age_years\": 36,\n    \"day_of_week\": 2,\n    \"reminder_sent\": 0,\n    \"distance_km\": 8,\n    \"has_insurance\": 1,\n    \"appointment_type_code\": 1\n  }\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/v1/ml/predict-risk" }
+        },
+        {
+          "name": "Patient prediction history",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/v1/ml/predictions/{{patientId}}" }
+        },
+        {
+          "name": "Retrain synthetic models (Admin)",
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/v1/ml/retrain" }
+        }
+      ]
+    },
+    {
+      "name": "Admin Console",
+      "item": [
+        { "name": "List model catalogue", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/v1/admin/models" } },
+        { "name": "Browse patients table", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/v1/admin/patients?limit=25" } },
+        { "name": "Permission matrix", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/v1/admin/permissions/matrix" } },
+        { "name": "Audit trail", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/v1/admin/audit-logs?limit=50" } },
+        { "name": "CSV export", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/v1/admin/patients/export.csv" } }
+      ]
+    }
+  ]
+}

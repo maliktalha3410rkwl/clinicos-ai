@@ -1,0 +1,6 @@
+__pycache__
+*.py[cod]
+.pytest_cache
+.venv
+clinicos.db
+model_artifacts/*.joblib

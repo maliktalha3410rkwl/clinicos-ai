@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: clinicos
+      POSTGRES_USER: clinicos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - clinic_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clinicos -d clinicos"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    env_file: .env
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DATABASE_URL: postgresql+asyncpg://clinicos:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/clinicos
+      SYNC_DATABASE_URL: postgresql+psycopg://clinicos:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/clinicos
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:8080}
+      CREATE_TABLES_ON_START: ${CREATE_TABLES_ON_START:-false}
+      MIGRATE_ON_START: ${MIGRATE_ON_START:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports: ["8000:8000"]
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8000/api/v1}
+    depends_on: [api]
+    ports: ["8080:80"]
+    restart: unless-stopped
+
+volumes:
+  clinic_pg:

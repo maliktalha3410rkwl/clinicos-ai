@@ -1,0 +1,59 @@
+{
+  "no_show": {
+    "roc_auc": 0.7591312479372181,
+    "precision": 0.6515353805073432,
+    "recall": 0.6621438263229308,
+    "confusion_matrix": [
+      [
+        627,
+        261
+      ],
+      [
+        249,
+        488
+      ]
+    ],
+    "test_samples": 1625,
+    "training_data": "synthetic_non_patient_data",
+    "features": [
+      "lead_time_days",
+      "prior_no_show_rate",
+      "age_years",
+      "day_of_week",
+      "reminder_sent",
+      "distance_km",
+      "has_insurance",
+      "appointment_type_code"
+    ]
+  },
+  "readmission": {
+    "roc_auc": 0.7663255762299817,
+    "precision": 0.6241721854304636,
+    "recall": 0.6090468497576736,
+    "confusion_matrix": [
+      [
+        704,
+        227
+      ],
+      [
+        242,
+        377
+      ]
+    ],
+    "test_samples": 1550,
+    "training_data": "synthetic_non_patient_data",
+    "features": [
+      "age_years",
+      "prior_admissions",
+      "comorbidity_count",
+      "length_of_stay_days",
+      "diagnoses_count",
+      "medication_count",
+      "systolic_bp",
+      "spo2_pct",
+      "creatinine_mg_dl",
+      "sodium_mmol_l",
+      "hemoglobin_g_dl"
+    ]
+  }
+}
