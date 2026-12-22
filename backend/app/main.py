@@ -3,6 +3,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
+import os
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from app.core.config import settings
@@ -176,5 +180,25 @@ async def health(db=__import__('fastapi').Depends(get_db)):
     await db.execute(text('SELECT 1'))
     return {'status':'ok','service':'clinicos-api','version':settings.app_version,'database':'connected'}
 
-@app.get('/',include_in_schema=False)
-async def root(): return {'name':settings.app_name,'version':settings.app_version,'docs':'/docs','health':'/health'}
+_STATIC_DIR = Path(os.getenv('STATIC_DIR', '')).resolve() if os.getenv('STATIC_DIR') else None
+_SPA_INDEX = (_STATIC_DIR / 'index.html') if _STATIC_DIR and (_STATIC_DIR / 'index.html').is_file() else None
+if _SPA_INDEX and _STATIC_DIR is not None:
+    _ASSETS_DIR = _STATIC_DIR / 'assets'
+    if _ASSETS_DIR.is_dir():
+        app.mount('/assets', StaticFiles(directory=str(_ASSETS_DIR)), name='assets')
+
+    @app.get('/', include_in_schema=False)
+    async def root():
+        return FileResponse(_SPA_INDEX)
+
+    @app.get('/{full_path:path}', include_in_schema=False)
+    async def spa_fallback(full_path: str):
+        if full_path == 'api' or full_path.startswith(('api/', 'docs/', 'redoc/')) or full_path in {'docs', 'redoc', 'openapi.json', 'health'}:
+            raise HTTPException(status_code=404, detail='Not found')
+        candidate = (_STATIC_DIR / full_path).resolve()
+        if candidate.is_relative_to(_STATIC_DIR) and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(_SPA_INDEX)
+else:
+    @app.get('/',include_in_schema=False)
+    async def root(): return {'name':settings.app_name,'version':settings.app_version,'docs':'/docs','health':'/health'}
